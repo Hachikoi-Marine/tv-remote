@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151719">
+<meta name="mobile-web-app-capable" content="yes">
+<title>TV Remote</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: #151719; color: #eceef0; font: 500 15px/1.3 system-ui, sans-serif; }
+  main { width: min(100%, 300px); display: grid; gap: 28px; }
+  button { font: inherit; color: inherit; background: #24282b; border: 0; border-radius: 16px; min-height: 56px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  button:hover { background: #2d3236; }
+  button:active, button.on { background: #41484d; }
+  button:focus-visible { outline: 2px solid #eceef0; outline-offset: 2px; }
+  svg { width: 22px; height: 22px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .power { color: #ff7a70; }
+  .pad { aspect-ratio: 1; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); background: #24282b; border-radius: 50%; overflow: hidden; }
+  .pad button { border-radius: 0; background: none; }
+  .pad button:hover { background: #2d3236; }
+  .pad button:active, .pad button.on { background: #41484d; }
+  .pad .up { grid-area: 1 / 2; } .pad .left { grid-area: 2 / 1; } .pad .right { grid-area: 2 / 3; } .pad .down { grid-area: 3 / 2; }
+  .pad .ok { grid-area: 2 / 2; background: #151719; border-radius: 50%; }
+  .rocker { display: grid; grid-template-rows: 56px auto 56px; background: #24282b; border-radius: 16px; overflow: hidden; text-align: center; align-items: center; }
+  .rocker span { color: #a5adb3; font-size: 13px; }
+  .rocker button { border-radius: 0; }
+  .mute { height: 100%; }
+  [hidden] { display: none !important; }
+  form { display: grid; gap: 10px; }
+  label { color: #a5adb3; }
+  input { font: inherit; font-size: 16px; color: inherit; background: #24282b; border: 1px solid #41484d; border-radius: 16px; min-height: 56px; padding: 0 16px; width: 100%; }
+  input:focus-visible { outline: 2px solid #eceef0; outline-offset: 2px; }
+  #remote { display: grid; gap: 28px; }
+  #setup { background: none; color: #a5adb3; min-height: 44px; }
+  #status { min-height: 40px; text-align: center; color: #a5adb3; }
+</style>
+</head>
+<body>
+<main>
+  <form id="auth" hidden>
+    <label for="password">Password</label>
+    <input id="password" type="password" minlength="6" required>
+    <button id="submit">Sign in</button>
+  </form>
+  <div id="remote" hidden>
+  <div class="row">
+    <button class="power" data-key="POWER" aria-label="Power"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg></button>
+    <span></span>
+    <button data-key="SOURCE">Source</button>
+  </div>
+  <div class="pad">
+    <button class="up" data-key="UP" data-repeat aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button class="left" data-key="LEFT" data-repeat aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+    <button class="ok" data-key="ENTER">OK</button>
+    <button class="right" data-key="RIGHT" data-repeat aria-label="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+    <button class="down" data-key="DOWN" data-repeat aria-label="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
+  <div class="row" style="grid-template-columns:1fr 1fr">
+    <button data-key="RETURN">Back</button>
+    <button data-key="HOME">Home</button>
+  </div>
+  <div class="row">
+    <div class="rocker">
+      <button data-key="VOLUP" data-repeat aria-label="Volume up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <span>Volume</span>
+      <button data-key="VOLDOWN" data-repeat aria-label="Volume down"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    </div>
+    <button class="mute" data-key="MUTE">Mute</button>
+    <div class="rocker">
+      <button data-key="CHUP" data-repeat aria-label="Channel up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+      <span>Channel</span>
+      <button data-key="CHDOWN" data-repeat aria-label="Channel down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+  </div>
+  </div>
+  <button id="setup" type="button" hidden></button>
+  <p id="status" role="status"></p>
+</main>
+<script>
+  const status = document.getElementById('status');
+  let clear;
+  async function send(key) {
+    clearTimeout(clear);
+    const slow = setTimeout(() => { status.textContent = 'Connecting. If the TV asks, choose Allow.'; }, 1500);
+    let ok = false;
+    try {
+      const r = await fetch('/key/KEY_' + key, { method: 'POST', headers: { 'x-remote': '1' } });
+      const body = await r.json();
+      ok = r.ok;
+      if (r.status === 401) refresh();
+      status.textContent = body.error || body.message || '';
+    } catch { status.textContent = 'The remote server is not running.'; }
+    clearTimeout(slow);
+    if (status.textContent) clear = setTimeout(() => { status.textContent = ''; }, 6000);
+    return ok;
+  }
+  const [auth, remote, setup, password, submit] = ['auth', 'remote', 'setup', 'password', 'submit'].map((id) => document.getElementById(id));
+  let local = false;
+  async function refresh() {
+    let s;
+    try { s = await (await fetch('/session')).json(); }
+    catch { status.textContent = 'The remote server is not running.'; return; }
+    local = s.local;
+    remote.hidden = !s.signedIn;
+    auth.hidden = s.signedIn || !s.hasPassword;
+    setup.hidden = !local;
+    setup.textContent = s.hasPassword ? 'Change password' : 'Set a password for other devices';
+    submit.textContent = local ? 'Save password' : 'Sign in';
+    password.autocomplete = local ? 'new-password' : 'current-password';
+    if (!s.signedIn && !s.hasPassword) status.textContent = 'Open the remote on the PC and set a password first.';
+  }
+  setup.addEventListener('click', () => { auth.hidden = !auth.hidden; if (!auth.hidden) password.focus(); });
+  auth.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const r = await fetch(local ? '/password' : '/login', { method: 'POST', headers: { 'x-remote': '1' }, body: JSON.stringify({ password: password.value }) });
+      const body = await r.json();
+      status.textContent = body.error || body.message;
+      if (r.ok) { password.value = ''; refresh(); }
+    } catch { status.textContent = 'The remote server is not running.'; }
+  });
+  refresh();
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let held = 0;
+  const release = () => { held++; };
+  // Hold to repeat; each press waits for the last, so none pile up.
+  async function hold(b) {
+    const id = ++held;
+    const started = Date.now();
+    if (!await send(b.dataset.key)) return;
+    await wait(Math.max(0, 450 - (Date.now() - started)));
+    while (held === id) { if (!await send(b.dataset.key)) return; await wait(130); }
+  }
+  for (const b of document.querySelectorAll('[data-key]')) {
+    if ('repeat' in b.dataset) {
+      b.addEventListener('pointerdown', (e) => { if (e.button === 0) hold(b); });
+      b.addEventListener('click', (e) => { if (e.detail === 0) send(b.dataset.key); });
+      b.addEventListener('pointerleave', release);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+    } else b.addEventListener('click', () => send(b.dataset.key));
+  }
+  for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, release);
+  const map = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'ENTER', Backspace: 'RETURN', '+': 'VOLUP', '=': 'VOLUP', '-': 'VOLDOWN', m: 'MUTE', h: 'HOME' };
+  let busy = false;
+  addEventListener('keydown', async (e) => {
+    const key = map[e.key];
+    if (!key || remote.hidden || e.target.matches('input, #submit, #setup') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Enter' && document.activeElement.matches('button:focus-visible')) return;
+    e.preventDefault();
+    if (busy) return;
+    busy = true;
+    const b = document.querySelector(`[data-key="${key}"]`);
+    b.classList.add('on');
+    await send(key);
+    b.classList.remove('on');
+    busy = false;
+  });
+</script>
+</body>
+</html>
